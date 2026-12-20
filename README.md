@@ -123,3 +123,7 @@ The `music-video` skill makes the whole song-to-video pipeline routine:
 5. A one-script edit with structural transitions and title cards.
 6. Pop-up Theater subtitles.
 7. Patching a single scene by re-encoding only its range.
+
+## License
+
+MIT: see [LICENSE](LICENSE).

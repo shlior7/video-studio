@@ -2,6 +2,19 @@
   "name": "video-studio",
   "version": "0.1.0",
   "description": "Make AI-produced videos end to end: pitch films and ads, product demos, explainers and music videos with word-timed subtitles. One skill per stage (story, cast and keyframes, clips, voice and music, screens and graphics, edit, subtitles, delivery), plus a ready project template.",
-  "author": { "name": "Lior Steinberg" },
-  "keywords": ["video", "film", "music video", "subtitles", "ffmpeg", "keyframes", "image-to-video", "tts", "suno"]
+  "author": {
+    "name": "Lior Steinberg"
+  },
+  "keywords": [
+    "video",
+    "film",
+    "music video",
+    "subtitles",
+    "ffmpeg",
+    "keyframes",
+    "image-to-video",
+    "tts",
+    "suno"
+  ],
+  "license": "MIT"
 }
