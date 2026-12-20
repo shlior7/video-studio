@@ -2,8 +2,8 @@
 //   node checks.mjs pre               script, assets and settings, before a build (assemble.mjs runs it first)
 //   node checks.mjs post <video.mp4>  the finished cut (assemble.mjs runs it last)
 // Exit code 1 on any error; warnings don't fail. Add a check here whenever the learn skill adds an "auto" lesson.
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync, existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { join } from 'node:path';
 
 const dir = new URL('.', import.meta.url).pathname;
@@ -14,6 +14,9 @@ const total = shots.reduce((a, s) => a + s.sec, 0);
 const ffmpeg = join(dir, 'node_modules/ffmpeg-static/ffmpeg');
 const probe = (f, entries, stream = '') => execFileSync('ffprobe', ['-v', 'error', ...(stream ? ['-select_streams', stream] : []), '-show_entries', entries, '-of', 'csv=p=0', f]).toString().trim();
 const dur = (f) => Number(probe(f, 'format=duration'));
+// async variant so independent measurements run at the same time
+const run = (cmd, args, env) => new Promise((res) => { const p = spawn(cmd, args, { env: env ?? process.env }); let out = '', er = ''; p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (er += d)); p.on('close', () => res({ out, er })); });
+const ffErrA = async (args) => (await run(ffmpeg, ['-hide_banner', '-nostats', ...args, '-f', 'null', '-'])).er;
 const ffErr = (args) => spawnSync(ffmpeg, ['-hide_banner', '-nostats', ...args, '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
 const words = (t) => (t ?? '').split(/\s+/).filter(Boolean);
 const norm = (t) => (t ?? '').toLowerCase().replace(/[^a-z0-9\s']/g, ' ').replace(/\s+/g, ' ').trim();
@@ -86,9 +89,12 @@ if (mode === 'pre') {
 
   // music track gaps
   const music = join(dir, 'out/music.mp3');
-  if (existsSync(music)) {
+  const stamp = join(dir, 'out/.music-checked');
+  const mtime = existsSync(music) ? String(statSync(music).mtimeMs) : '';
+  if (existsSync(music) && !(existsSync(stamp) && readFileSync(stamp, 'utf8') === mtime)) {
     const gaps = [...ffErr(['-i', music, '-af', 'silencedetect=n=-40dB:d=0.15']).matchAll(/silence_start: ([\d.]+)/g)].map((m) => Number(m[1])).filter((x) => x < total);
     if (gaps.length) err('A4', 'music-gaps', `out/music.mp3 has silent gaps at ${gaps.map((g) => g.toFixed(1)).join(', ')}s: delete it to regenerate`);
+    else writeFileSync(stamp, mtime); // clean: don't measure this file again
   }
 
   // an HD clip with fewer frames than its draft suggests a frame-dropping upscaler
@@ -119,14 +125,20 @@ if (mode === 'post') {
     if (!hasMedia) err('E5', 'placeholders', `${s.id}: no ${s.kind === 'ai' ? 'clip' : 'recording/graphic'}; the cut shows a placeholder`);
   }
 
-  const lufs = Number(ffErr(['-i', video, '-af', 'ebur128']).match(/I:\s+(-?[\d.]+) LUFS/g)?.pop()?.match(/-?[\d.]+/)?.[0]);
+  const subsScript = join(dir, 'record/subs/render.mjs');
+  const [ebur, levels, subsDump] = await Promise.all([
+    ffErrA(['-i', video, '-af', 'ebur128']),
+    ffErrA(['-i', video, '-af', 'asetnsamples=48000,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level']),
+    existsSync(subsScript) && existsSync(join(dir, 'out/vo')) ? run('node', [subsScript, 'x', 'y'], { ...process.env, SUBS_DUMP: '1' }).then((r) => r.out) : Promise.resolve(''),
+  ]);
+  const lufs = Number(ebur.match(/I:\s+(-?[\d.]+) LUFS/g)?.pop()?.match(/-?[\d.]+/)?.[0]);
   if (Number.isFinite(lufs) && Math.abs(lufs + 15) > 2) warn('A8', 'loudness', `integrated loudness ${lufs} LUFS (target −15 ±2)`);
 
   // dropouts: a second of near-silence outside silent / muteMusic beats
   const quiet = [];
   let t = 0;
   for (const s of shots) { if (s.silent || s.muteMusic) quiet.push([t, t + s.sec]); t += s.sec; }
-  const rms = [...ffErr(['-i', video, '-af', 'asetnsamples=48000,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level']).matchAll(/RMS_level=(-?[\d.inf]+)/g)].map((m) => Number(m[1]));
+  const rms = [...levels.matchAll(/RMS_level=(-?[\d.inf]+)/g)].map((m) => Number(m[1]));
   rms.forEach((db, sec) => {
     if (sec >= total - 2) return; // the fade-out
     if (!(db < -45)) return;
@@ -135,8 +147,8 @@ if (mode === 'post') {
   });
 
   // subtitle lines with a stray one- or two-word tail
-  if (existsSync(join(dir, 'record/subs/render.mjs')) && existsSync(join(dir, 'out/vo'))) {
-    const dump = spawnSync('node', [join(dir, 'record/subs/render.mjs'), 'x', 'y'], { env: { ...process.env, SUBS_DUMP: '1' }, encoding: 'utf8' }).stdout ?? '';
+  {
+    const dump = subsDump;
     const lines = dump.split('\n').map((l) => l.trim().match(/^(\S+)-\d+\s+(.*)$/)).filter(Boolean);
     lines.forEach(([, id, text], i) => {
       const prev = lines[i - 1];

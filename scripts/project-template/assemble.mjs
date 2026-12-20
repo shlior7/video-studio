@@ -4,7 +4,7 @@
 // 3) rough cards for graphics / screen beats, then the cut -> out/cut-480p.mp4
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { cpus } from 'node:os';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadEnv } from './gateway.mjs';
 import { falRun } from './fal.mjs';
@@ -41,10 +41,9 @@ for (const d of ['clips', 'vo', 'cards', 'segs']) mkdirSync(join(dir, 'out', d),
 const ff = (...a) => execFileSync(join(dir, 'node_modules/ffmpeg-static/ffmpeg'), ['-loglevel', 'error', '-y', ...a], { stdio: 'inherit' });
 // async ffmpeg for the parallel segment encodes
 const ffA = (...a) => new Promise((res, rej) => execFile(join(dir, 'node_modules/ffmpeg-static/ffmpeg'), ['-loglevel', 'error', '-y', ...a], (e) => (e ? rej(e) : res())));
-// segments are encoded once at final quality (in parallel) and the final step only copies the video stream:
-// intermediate passes are near-lossless and fast, the last pass sets the delivery quality
-const ENC_TMP = ['-c:v', 'libx264', '-crf', '10', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p'];
-const ENC_FINAL = ['-c:v', 'libx264', '-crf', HD ? '18' : '26', '-preset', HD ? 'medium' : 'veryfast', '-pix_fmt', 'yuv420p'];
+// each segment is encoded once at delivery quality (in parallel), and the final step only copies the video stream.
+// --fast: veryfast preset for quick previews (~2x faster encodes, visually the same; masters keep medium)
+const ENC_FINAL = ['-c:v', 'libx264', '-crf', HD ? '18' : '26', '-preset', HD && !args.includes('--fast') ? 'medium' : 'veryfast', '-pix_fmt', 'yuv420p'];
 const JOBS = Number(opt('--jobs', String(Math.max(2, Math.floor(cpus().length / 2))))); // parallel ffmpeg encodes
 const dur = (f) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString());
 const download = async (url, out) => {
@@ -134,42 +133,47 @@ const wrap = (t, n) => t.split(' ').reduce((ls, w) => ((ls.at(-1) + ' ' + w).tri
 const tf = (name, text) => { const p = join(dir, `out/cards/${name}.txt`); writeFileSync(p, text); return p; };
 const segOf = (s) => join(dir, `out/segs/${s.id}.mp4`);
 const segErrs = await pool(spec.shots, JOBS, async (s) => {
+  // one ffmpeg pass per segment: base picture → card overlay → exact frame count, encoded once at delivery quality
   const seg = segOf(s);
+  const N = Math.round(s.sec * FPS);
   const [ovMain, ovSrc] = (s.overlay ?? '').split('\n');
   const caption = (s.overlay ? `drawtext=fontfile=${font}:expansion=none:textfile=${tf(s.id + '-ov', ovMain)}:fontcolor=white:fontsize=30:x=(w-tw)/2:y=h*0.76:box=1:boxcolor=black@0.45:boxborderw=12,` : '') +
     (ovSrc ? `drawtext=fontfile=${font}:expansion=none:textfile=${tf(s.id + '-src', 'Source: ' + ovSrc)}:fontcolor=white@0.75:fontsize=15:x=(w-tw)/2:y=h*0.76+50,` : '');
+  const inputs = [];
+  const add = (...a) => { const i = inputs.filter((x) => x === '-i').length; inputs.push(...a); return i; };
+  const graph = [];
   if (s.kind === 'ai') {
     const clip = clipOf(s.id);
     if (!clip) throw new Error('no clip');
     const k = Math.max(1, s.sec / dur(clip)); // slow down a short clip, never freeze
-    await ffA('-i', clip, '-t', String(s.sec), '-an', '-vf', `setpts=${k.toFixed(3)}*PTS,scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},fps=${FPS},${caption}format=yuv420p`, '-r', String(FPS), ...ENC_TMP, seg);
+    const i = add('-i', clip);
+    graph.push(`[${i}:v]setpts=${k.toFixed(3)}*PTS,scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},fps=${FPS},${caption}format=yuv420p[b]`);
   } else if (existsSync(join(dir, `out/screens/${s.id}.mp4`))) {
-    // screen recording or motion graphic from record/record.sh, fit to the beat, centred on the app's light grey
+    // screen recording or motion graphic, fit to the beat, centred on the app's light grey
     const rec = join(dir, `out/screens/${s.id}.mp4`);
     const k = s.sec / dur(rec);
-    await ffA('-i', rec, '-f', 'lavfi', '-i', `color=c=0xeef0f4:s=${W}x${H}:d=${s.sec}:r=${FPS}`, '-an', '-filter_complex',
-      `[0:v]setpts=${k.toFixed(3)}*PTS,scale=${W}:${H}:force_original_aspect_ratio=decrease[r];[1:v][r]overlay=(W-w)/2:(H-h)/2:shortest=1,fps=${FPS},${caption}format=yuv420p[v]`,
-      '-map', '[v]', '-t', String(s.sec), '-r', String(FPS), ...ENC_TMP, seg);
+    const r = add('-i', rec), bg = add('-f', 'lavfi', '-i', `color=c=0xeef0f4:s=${W}x${H}:d=${s.sec + 1}:r=${FPS}`);
+    graph.push(`[${r}:v]setpts=${k.toFixed(3)}*PTS,scale=${W}:${H}:force_original_aspect_ratio=decrease[r]`,
+      `[${bg}:v][r]overlay=(W-w)/2:(H-h)/2:shortest=1,fps=${FPS},${caption}format=yuv420p[b]`);
   } else {
     const label = s.kind === 'screen' ? 'SCREEN RECORDING' : 'MOTION GRAPHICS';
     const color = s.kind === 'screen' ? '0x2b2f3a' : '0x14213d';
-    await ffA('-f', 'lavfi', '-i', `color=c=${color}:s=${W}x${H}:d=${s.sec}:r=${FPS}`, '-vf',
-      `drawtext=fontfile=${font}:text='${label}':fontcolor=0x22C08A:fontsize=22:x=48:y=48,drawtext=fontfile=${font}:expansion=none:textfile=${tf(s.id, wrap(s.frame, 58))}:fontcolor=white:fontsize=22:line_spacing=8:x=48:y=100,${caption}format=yuv420p`, ...ENC_TMP, seg);
+    const i = add('-f', 'lavfi', '-i', `color=c=${color}:s=${W}x${H}:d=${s.sec}:r=${FPS}`);
+    graph.push(`[${i}:v]drawtext=fontfile=${font}:text='${label}':fontcolor=0x22C08A:fontsize=22:x=48:y=48,drawtext=fontfile=${font}:expansion=none:textfile=${tf(s.id, wrap(s.frame, 58))}:fontcolor=white:fontsize=22:line_spacing=8:x=48:y=100,${caption}format=yuv420p[b]`);
   }
+  let last = '[b]';
   // designed card from record/overlays.mjs: fades and slides up 0.3s in, fades out 0.3s before the cut
   const card = join(dir, `out/overlays/${s.id}.png`);
   if (s.card && existsSync(card)) {
-    const tmp = seg.replace(/\.mp4$/, '.card.mp4');
+    const c = add('-loop', '1', '-t', String(s.sec), '-i', card);
     const end = (s.sec - 0.3).toFixed(2);
-    await ffA('-i', seg, '-loop', '1', '-t', String(s.sec), '-i', card, '-filter_complex',
-      `[1:v]scale=${W}:${H},format=rgba,fade=in:st=0.3:d=0.35:alpha=1,fade=out:st=${end}:d=0.3:alpha=1[c];[0:v][c]overlay=0:'${Math.round(H * 0.03)}*max(0,1-(t-0.3)/0.35)':shortest=1,format=yuv420p[v]`,
-      '-map', '[v]', '-r', String(FPS), ...ENC_TMP, tmp);
-    renameSync(tmp, seg);
+    graph.push(`[${c}:v]scale=${W}:${H},format=rgba,fade=in:st=0.3:d=0.35:alpha=1,fade=out:st=${end}:d=0.3:alpha=1[c]`,
+      `[b][c]overlay=0:'${Math.round(H * 0.03)}*max(0,1-(t-0.3)/0.35)':shortest=1,format=yuv420p[bc]`);
+    last = '[bc]';
   }
   // exact length: overlays and loops can drop the last frame, which would let the voice drift ahead of the picture
-  const exact = seg.replace(/\.mp4$/, '.exact.mp4');
-  await ffA('-i', seg, '-vf', 'tpad=stop_mode=clone:stop_duration=1', '-frames:v', String(Math.round(s.sec * FPS)), '-r', String(FPS), ...ENC_FINAL, exact);
-  renameSync(exact, seg);
+  graph.push(`${last}tpad=stop_mode=clone:stop_duration=1[v]`);
+  await ffA(...inputs, '-filter_complex', graph.join(';'), '-map', '[v]', '-an', '-frames:v', String(N), '-r', String(FPS), ...ENC_FINAL, seg);
 });
 const segs = spec.shots.map(segOf).filter((f, i) => !segErrs.some((e) => e.startsWith(spec.shots[i].id + ':')) && existsSync(f));
 const list = join(dir, 'out/segs/list.txt');
@@ -209,7 +213,14 @@ const mIdx = n + 1;
 // lock the music to the edit: stretch it to exactly 120 BPM (a beat every 0.5s) and start it on a beat, so whole-second cuts land on beats
 let grid = '';
 if (withMusic) {
-  const b = JSON.parse(spawnSync('python3', ['-I', join(dir, 'record/beats.py'), join(dir, 'node_modules/ffmpeg-static/ffmpeg'), music], { encoding: 'utf8' }).stdout);
+  // beat analysis is cached until the music file changes
+  const cache = join(dir, 'out/music.beats.json');
+  const mtime = statSync(music).mtimeMs;
+  let b = existsSync(cache) ? JSON.parse(readFileSync(cache, 'utf8')) : null;
+  if (b?.mtime !== mtime) {
+    b = { ...JSON.parse(spawnSync('python3', ['-I', join(dir, 'record/beats.py'), join(dir, 'node_modules/ffmpeg-static/ffmpeg'), music], { encoding: 'utf8' }).stdout), mtime };
+    writeFileSync(cache, JSON.stringify(b));
+  }
   const r = 120 / b.bpm;
   grid = `atempo=${r.toFixed(5)},atrim=start=${(b.phase / r).toFixed(4)},asetpts=PTS-STARTPTS,`;
   console.log(`  music ${b.bpm} BPM -> 120, first beat at ${b.phase}s`);

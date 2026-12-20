@@ -7,13 +7,16 @@ description: Build the cut from shots.json — clips, screens, graphics, cards, 
 
 > Lessons for this stage: section **E** of the plugin's `LESSONS.md`. Read it first; a new defect goes through the **learn** skill.
 
-Script: `node assemble.mjs <env> --skip-clips [--out 1080] [--duck 4|6] [--no-music] [--jobs N]` → `out/cut-480p.mp4` or `out/cut-1080p.mp4`. Copy the approved cut to a stable name (e.g. `out/<project>-1080p.mp4`) and keep the previous one in `out/old/`.
+Script: `node assemble.mjs <env> --skip-clips [--out 1080] [--duck 4|6] [--no-music] [--jobs N] [--fast]` → `out/cut-480p.mp4` or `out/cut-1080p.mp4`. Copy the approved cut to a stable name (e.g. `out/<project>-1080p.mp4`) and keep the previous one in `out/old/`.
 
 ## Speed (built in)
 
 - Clips (fal), voice lines and the music track **start together**; the edit waits only for what each step needs.
-- **Segments encode in parallel** (`--jobs`, default half the cores). Each segment's intermediate passes are near-lossless and fast, and its **last pass is encoded at delivery quality**, so the final step **copies the video stream** and only adds audio. No full-film re-encode.
-- Measured on a 2-minute film: 1080p **67s → 37s**, 480p **19.7s → 8.4s**, frames identical.
+- **Segments encode in parallel** (`--jobs`, default half the cores), **one ffmpeg pass each** (base, card overlay and frame padding in one filter graph) straight at delivery quality, so the final step **copies the video stream** and only adds audio. No full-film re-encode.
+- `--fast` uses x264 `veryfast` instead of `medium` (same CRF; SSIM 0.99 vs the slow build, files a bit bigger). Use it for review builds; drop it for the master.
+- Beat analysis is cached in `out/music.beats.json` and the music-gap check in `out/.music-checked` (both keyed by the music file's mtime); post-checks run concurrently.
+- Measured on a 2-minute film, checks included: 1080p **67s → 40s, 21s with `--fast`**; 480p **19.7s → 8.4s**.
+- Don't switch to the hardware encoder (VideoToolbox) for speed: on Apple Silicon it was slower than multi-core libx264 and lower quality (LESSONS E6).
 
 ## What it does, and why each part exists
 

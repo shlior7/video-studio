@@ -1,6 +1,6 @@
 // Burns Pop-up Theater subtitles onto a film: builds word timings from shots.json + out/vo/<id>.words.json, renders
 // record/subs/subs.html frame by frame (transparent PNGs, headless Chromium) and overlays them with ffmpeg.
-//   node record/subs/render.mjs <in.mp4> <out.mp4>          SUBS_JOBS=4 (parallel pages)
+//   node record/subs/render.mjs <in.mp4> <out.mp4>          SUBS_JOBS=8 (parallel pages), SUBS_FAST=1 (veryfast encode)
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -63,15 +63,23 @@ if (process.env.SUBS_DUMP) { for (const l of lines) console.log(`  ${l.id.padEnd
 // 2) frames, in parallel: the film is split into SUBS_JOBS time ranges; each range renders on its own page into a
 //    transparent clip (qtrle + alpha), re-using the previous frame while nothing on screen changes
 const ffmpeg = join(root, 'node_modules/ffmpeg-static/ffmpeg');
-const JOBS = Number(process.env.SUBS_JOBS ?? 4);
+const JOBS = Number(process.env.SUBS_JOBS ?? 8);
 const n = Math.round(total * FPS);
 const tmp = join(root, 'out/.subs');
 mkdirSync(tmp, { recursive: true });
+// subtitles always sit at the bottom, so only that band is captured (a quarter of the pixels to draw, encode and overlay);
+// any line placed at the top falls back to full frames
+const BAND = lines.some((l) => l.pos !== 'bottom') ? { y: 0, h: 1080 } : { y: 1080 - 320, h: 320 };
 const browser = await chromium.launch();
 let rendered = 0;
 const ranges = Array.from({ length: JOBS }, (_, k) => [Math.floor((k * n) / JOBS), Math.floor(((k + 1) * n) / JOBS)]);
 await Promise.all(ranges.map(async ([a, b], k) => {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  // Chrome's own screenshot call: transparent background, clipped to the band, encoder tuned for speed
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
+  const shot = async () => Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true,
+    clip: { x: 0, y: BAND.y, width: 1920, height: BAND.h, scale: 1 } })).data, 'base64');
   await page.goto(pathToFileURL(join(here, 'subs.html')).href);
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate((d) => window.setData(d), lines);
@@ -81,19 +89,23 @@ await Promise.all(ranges.map(async ([a, b], k) => {
   let lastSig = null, lastPng = null;
   for (let f = a; f < b; f++) {
     const sig = await page.evaluate((tt) => window.render(tt), f / FPS);
-    if (sig !== lastSig) { lastPng = await page.screenshot({ omitBackground: true }); lastSig = sig; rendered++; }
+    if (sig !== lastSig) { lastPng = await shot(); lastSig = sig; rendered++; }
     if (!enc.stdin.write(lastPng)) await new Promise((r) => enc.stdin.once('drain', r));
   }
   enc.stdin.end();
   await done;
   await page.close();
+  // burn this range into the film here, in parallel with the other workers (the film encode was the slowest single step)
+  await new Promise((res, rej) => spawn(ffmpeg, ['-v', 'error', '-y', '-ss', String(a / FPS), '-i', input, '-i', join(tmp, `part${k}.mov`),
+    '-filter_complex', `[1:v]format=rgba[s];[0:v][s]overlay=0:${BAND.y}:eof_action=pass,format=yuv420p[v]`, '-map', '[v]', '-an',
+    '-frames:v', String(b - a), '-r', String(FPS), '-c:v', 'libx264', '-crf', '18', '-preset', process.env.SUBS_FAST ? 'veryfast' : 'medium',
+    join(tmp, `burn${k}.mp4`)], { stdio: 'inherit' }).on('close', (c) => (c ? rej(new Error('ffmpeg ' + c)) : res())));
 }));
 await browser.close();
 
-// 3) join the ranges in order and overlay them on the film in one pass (audio copied)
-writeFileSync(join(tmp, 'parts.txt'), ranges.map((_, k) => `file '${join(tmp, `part${k}.mov`)}'`).join('\n'));
-await new Promise((res, rej) => spawn(ffmpeg, ['-v', 'error', '-y', '-i', input, '-f', 'concat', '-safe', '0', '-i', join(tmp, 'parts.txt'),
-  '-filter_complex', '[1:v]format=rgba[s];[0:v][s]overlay=0:0:shortest=1,format=yuv420p[v]', '-map', '[v]', '-map', '0:a', '-c:v', 'libx264', '-crf', '18', '-preset', 'medium',
-  '-c:a', 'copy', '-movflags', '+faststart', output], { stdio: 'inherit' }).on('close', (c) => (c ? rej(new Error('ffmpeg ' + c)) : res())));
+// 3) join the burned ranges in order (stream copy, no re-encode) and take the audio straight from the film
+writeFileSync(join(tmp, 'burns.txt'), ranges.map((_, k) => `file '${join(tmp, `burn${k}.mp4`)}'`).join('\n'));
+await new Promise((res, rej) => spawn(ffmpeg, ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', join(tmp, 'burns.txt'), '-i', input,
+  '-map', '0:v', '-map', '1:a', '-c', 'copy', '-movflags', '+faststart', output], { stdio: 'inherit' }).on('close', (c) => (c ? rej(new Error('ffmpeg ' + c)) : res())));
 rmSync(tmp, { recursive: true, force: true });
 console.log(`✓ ${output} (${n} frames, ${rendered} rendered, ${JOBS} pages)`);

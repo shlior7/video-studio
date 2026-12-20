@@ -72,6 +72,7 @@ Every mistake made while producing videos with this plugin, written so it never 
 | G6 | A highlight ring landed on the wrong element | Measure layout after entrance animations finish | manual |
 | G7 | A card covered a face | Cards top-right or top-left per shot; check every card across its whole shot | manual (contact sheet) |
 | G8 | A text pill repeated the voice | Don't put voice-over words in a pill | auto: `pill-echo` |
+| G9 | A count-up showed the wrong number in another renderer | Frame-seeking renderers only seek CSS/Web Animations; drive numbers from `document.getAnimations()` time or use `graphics.mjs` (virtual clock) | built-in (`graphics.mjs`) |
 
 ## E · Edit
 
@@ -82,6 +83,7 @@ Every mistake made while producing videos with this plugin, written so it never 
 | E3 | Someone reviewed an outdated file | Close stale player windows before opening a rebuild | manual |
 | E4 | An interrupted command overwrote the approved film | New looks and mixes go to copies; check timestamps after any interruption | manual |
 | E5 | A placeholder card shipped | No beat without its clip, recording or graphic in a final build | auto: `placeholders` |
+| E6 | A "faster" hardware encoder made builds slower and softer | Measure before switching encoders; on multi-core Apple Silicon keep libx264 (`--fast` = `veryfast` for reviews) | built-in (`assemble.mjs`) |
 
 ## T · Subtitles
 

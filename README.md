@@ -93,14 +93,22 @@ Then ask for a video. The `video-studio` skill picks the route; `music-video` ha
 
 | Step | Before | After | How |
 |---|---|---|---|
-| 1080p assembly | 67s | **37s** | Segments encoded in parallel at final quality; the final step copies the video |
+| 1080p assembly (with checks) | 67s | **40s**, **21s** with `--fast` | One ffmpeg pass per segment at final quality, in parallel; the final step copies the video; beat analysis and music checks cached; post-checks in parallel |
 | 480p assembly | 19.7s | **8.4s** | Same |
 | 9 motion graphics | 63s | **17s** | Virtual-clock rendering on 4 pages (also smoother: no dropped frames) |
-| Subtitles | 77s | **53s** | 4 time ranges on parallel pages, joined in order |
+| Subtitles | 77s | **30s** | 8 time ranges on parallel pages; only the subtitle band is captured (fast CDP screenshots); each range burns its own part of the film, joined by stream copy |
 | Phone composites | 35s | 30s | Pieces in parallel (4K is CPU-bound) |
 | Keyframes | sheets, then 4 at a time | pipelined, 8 at a time | Each keyframe starts when its own sheets exist |
 | Clip submission | one by one | all at once | Runware renders in parallel; health check before paying; `--wait` to chain |
 | Voice + music | music after voice | together | All remote audio starts with the clips |
+
+Tried and rejected (Apple M4 Pro, 14 cores):
+
+| Idea | Result |
+|---|---|
+| Hardware H.264/HEVC encoding (VideoToolbox) | **Slower and worse**: 15s at SSIM 0.990 vs libx264 `veryfast` 8s at 0.995 on a full 2-minute re-encode. Multi-core x264 wins; keep it |
+| HyperFrames for motion graphics | 13s for one 5s graphic (ours: 17s for nine), and JS-timer animations (count-ups) render wrong. Good for GSAP-authored scenes, not ours |
+| Rust instead of Node | No real gain: the time is in ffmpeg, Chromium and remote models, not in the scripts |
 
 Parallel real-time capture drops frames (g06 lost 20% of its distinct frames). That's why graphics moved to a virtual clock, and why UI recordings stay sequential.
 

@@ -38,5 +38,5 @@ Rules (`record/subs/render.mjs`, each fixed a real complaint):
 `node record/subs/render.mjs <in.mp4> <out.mp4>`
 
 - Headless Chromium renders `subs.html` at each frame time and returns a signature of what's visible. A frame is screenshotted only when something changed (about half the frames for a 2-minute film), as a transparent PNG.
-- The film is split into `SUBS_JOBS` time ranges (default 4), each rendered on its own page into a transparent clip (qtrle with alpha). The clips are joined in order and overlaid in one pass, with the audio copied. A 2-minute 1080p film renders in about 53s (77s on one page).
+- The film is split into `SUBS_JOBS` time ranges (default 8), each rendered on its own page into a transparent clip (qtrle with alpha). Only the subtitle band is captured (bottom 320 px, or the full frame if any line isn't at the bottom), with CDP's fast screenshot mode. Each range then burns its clip into its own slice of the film; the slices are joined by stream copy, with the audio copied from the film. A 2-minute 1080p film renders in about 30s (77s on one page). `SUBS_FAST=1` uses `veryfast` for previews.
 - Always write a new file (`…-subtitled.mp4`); keep the clean version.

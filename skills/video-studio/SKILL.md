@@ -76,15 +76,16 @@ script ─► sheets ─┬─► keyframes (each starts when ITS sheets exist) 
 | Sheets + keyframes | One shared limiter; each keyframe starts as soon as its own sheets exist | `keyframes.mjs --parallel 8` | was sheets-then-4-at-a-time |
 | Clips | All submitted at once; health check first; `--wait` blocks until all arrive | `runware.mjs --parallel 16 --wait 20` | 16 clips arrived within one model run |
 | Voice, music, clips (fal) | Start together; the edit waits only for what it needs | — | music no longer waits for voice |
-| Segment encodes | Parallel across cores, final quality once; the last step copies video | `assemble.mjs --jobs N` | 1080p 67s → **37s**; 480p 19.7s → **8.4s** |
+| Segment encodes | Parallel across cores, final quality once; the last step copies video | `assemble.mjs --jobs N [--fast]` | 1080p 67s → **40s** (**21s** `--fast`); 480p 19.7s → **8.4s** |
 | Phone composites | All pieces in parallel | `compose.mjs --jobs N` | 35s → 30s |
 | Motion graphics | Virtual clock, frame-exact, several pages at once | `GRAPHICS_JOBS=4` | 63s → **17s**, and smoother (no dropped frames) |
-| Subtitles | Time ranges on parallel pages, joined in order | `SUBS_JOBS=4` | 77s → **53s** |
+| Subtitles | Band-only capture on parallel pages; each range burns its own slice | `SUBS_JOBS=8` | 77s → **30s** |
 
 - **Run long remote batches in the background** (shell background or `--wait` in a background command) and keep working on local steps: screens, graphics, cards, the review page.
 - **Batch redo requests.** If the person flags three shots, regenerate all three keyframes and clips in one run, not three.
 - **Use subagents for independent research** (sources for stats, lyrics translation), in parallel with production.
 - **Rate limits:** on HTTP 429 or gateway errors, halve the parallel setting and retry only the failures.
+- Not faster here: hardware encoding (VideoToolbox) and HyperFrames — see the README's "Tried and rejected".
 - Real-time capture must never run under load: render graphics on the virtual clock (done for you), and keep UI recordings sequential.
 
 ## 7. After every build, verify (don't trust a green exit)
