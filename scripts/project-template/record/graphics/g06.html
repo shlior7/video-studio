@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<!-- Two-bar stat graphic. Everything comes from the beat's "params" in shots.json, e.g.
+     "params": { "kicker": "WHY NOW", "title": "Monthly volume", "aLabel": "2025", "a": 2, "bLabel": "2026", "b": 53,
+                 "prefix": "$", "suffix": "B", "sub": "A <b>$20B</b> market by 2030", "src": "Source name, year" } -->
+<style>
+.t { position: absolute; left: 200px; top: 120px; font-size: 40px; color: var(--dim); font-family: "Space Grotesk"; letter-spacing: .12em; }
+.h { position: absolute; left: 200px; top: 180px; font-size: 72px; }
+.row { position: absolute; left: 200px; display: flex; align-items: center; gap: 36px; font-size: 34px; }
+.r1 { top: 380px; } .r2 { top: 540px; }
+.row label { width: 220px; color: var(--dim); }
+.bar { height: 110px; border-radius: 16px; transform-origin: left; }
+.b1 { background: var(--coral); } .b2 { background: var(--mint); }
+body.go .bar { animation: grow 1.4s var(--d) both cubic-bezier(.2,.8,.2,1); }
+@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.v { font: 700 56px "Space Grotesk"; }
+.sub { position: absolute; left: 200px; top: 760px; font-size: 40px; }
+.sub b { color: var(--mint); }
+body.go .a { animation: rise .5s var(--d) both; }
+</style>
+<body><div class="stage">
+  <div class="t a" id="kicker" style="--d:0s"></div>
+  <h1 class="h a" id="title" style="--d:.1s"></h1>
+  <div class="row r1 a" style="--d:.4s"><label id="aLabel"></label><div class="bar b1" id="barA" style="--d:.6s"></div><span class="v" id="a"></span></div>
+  <div class="row r2 a" style="--d:.9s"><label id="bLabel"></label><div class="bar b2" id="barB" style="--d:1.1s"></div><span class="v" id="n"></span></div>
+  <p class="sub a" id="sub" style="--d:3s"></p>
+  <p class="src a" id="src" style="--d:3.2s"></p>
+</div>
+<script>
+const q = new URLSearchParams(location.search);
+const get = (k, d) => q.get(k) ?? d;
+const a = Number(get('a', 2)), b = Number(get('b', 50)), pre = get('prefix', ''), suf = get('suffix', '');
+const MAX = 1060; // widest bar, px
+for (const k of ['kicker', 'title', 'aLabel', 'bLabel']) document.getElementById(k).textContent = get(k, { kicker: 'KICKER', title: 'Title of the chart', aLabel: 'Before', bLabel: 'After' }[k]);
+document.getElementById('sub').innerHTML = get('sub', '');
+document.getElementById('src').textContent = get('src', '');
+document.getElementById('a').textContent = pre + a + suf;
+document.getElementById('barA').style.width = Math.max(24, (MAX * a) / Math.max(a, b)) + 'px';
+document.getElementById('barB').style.width = Math.max(24, (MAX * b) / Math.max(a, b)) + 'px';
+document.getElementById('n').textContent = pre + 0 + suf;
+// the bigger number counts up once its bar starts growing
+window.onGo = () => setTimeout(() => {
+  const el = document.getElementById('n'), t0 = performance.now();
+  const tick = (t) => { const k = Math.min(1, (t - t0) / 1400); el.textContent = pre + Math.round(b * (1 - (1 - k) ** 3)) + suf; if (k < 1) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}, 1100);
+</script></body>

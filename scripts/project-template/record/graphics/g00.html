@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+/* silent intro: the logo fades up and settles */
+.logo { position: absolute; left: 50%; top: 50%; width: 860px; transform: translate(-50%, -50%); }
+body.go .logo { animation: intro 0.45s 0.05s both cubic-bezier(.2,.8,.2,1); }
+@keyframes intro { from { opacity: 0; transform: translate(-50%, -50%) scale(.94); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+</style>
+<body><div class="stage"><img class="logo a" src="../../brand/logo.png"></div></body>

@@ -1,0 +1,146 @@
+{
+  "title": "Example film",
+  "look": "Live-action cinematic film shot on 35mm, natural light. Understated acting: no stock-photo cheering, no arms in the air, no jumping.",
+  "pronounce": {
+    "Acme": "AK-mee"
+  },
+  "voice": {
+    "name": "Liam",
+    "speed": 1.12
+  },
+  "music": {
+    "prompt": "Upbeat indie-pop instrumental, plucky guitar, hand claps, tight drums, ~120 BPM, one continuous groove: no breaks, no pauses, no silent bars. Ends on a clean button."
+  },
+  "characters": {
+    "hero": {
+      "name": "the hero",
+      "sheet": "Character sheet, front / three-quarter / side views and three expressions, plain light background: a person in their 30s, short dark hair, green jacket, jeans."
+    },
+    "set_home": {
+      "name": "the living room",
+      "sheet": "Location sheet: a small living room, four views (wide, sofa, window, door), warm evening light."
+    }
+  },
+  "shots": [
+    {
+      "id": "g00",
+      "kind": "graphics",
+      "sec": 1,
+      "vo": "",
+      "silent": true,
+      "frame": "Silent logo intro (brand/logo.png)."
+    },
+    {
+      "id": "s01",
+      "kind": "ai",
+      "sec": 4,
+      "cast": [
+        "hero",
+        "set_home"
+      ],
+      "frame": "First frame: the hero on the sofa, frowning at a pile of unopened letters.",
+      "motion": "They slowly push the letters off the table. Camera holds still.",
+      "vo": "Most of what we sign up for, we never use.",
+      "card": {
+        "big": "1 in 4",
+        "text": "a short label for the stat",
+        "src": "Source name, year",
+        "tone": "coral",
+        "corner": "tr"
+      }
+    },
+    {
+      "id": "scr01",
+      "kind": "screen",
+      "sec": 6,
+      "vo": "One tap, and it's done.",
+      "ots": [
+        {
+          "plate": "ots_hero_home-t1",
+          "rec": "scr01a"
+        }
+      ],
+      "frame": "Real app recording composited onto the phone in an over-the-shoulder shot."
+    },
+    {
+      "id": "g02",
+      "kind": "graphics",
+      "sec": 3,
+      "vo": "",
+      "muteMusic": true,
+      "sfx": [
+        {
+          "file": "drum-roll.mp3",
+          "at": 0,
+          "vol": 0.9,
+          "len": 1.9
+        },
+        {
+          "file": "sonic-logo.mp3",
+          "at": 1.9,
+          "vol": 0.8,
+          "len": 1.2
+        }
+      ],
+      "frame": "Signature reveal: the needle hesitates under a drum roll, then snaps."
+    },
+    {
+      "id": "b03",
+      "kind": "ai",
+      "sec": 3,
+      "cast": [
+        "hero"
+      ],
+      "frame": "...",
+      "motion": "...",
+      "vo": "Nailed it.",
+      "voAt": 1.6
+    },
+    {
+      "id": "g06",
+      "kind": "graphics",
+      "sec": 5,
+      "vo": "The market tripled in a year.",
+      "params": {
+        "kicker": "WHY NOW",
+        "title": "Market size",
+        "aLabel": "2025",
+        "a": 10,
+        "bLabel": "2026",
+        "b": 30,
+        "prefix": "$",
+        "suffix": "B",
+        "src": "Source name, year"
+      }
+    },
+    {
+      "id": "g04",
+      "kind": "graphics",
+      "sec": 8,
+      "vo": "Acme. Your tagline here.",
+      "sfx": [
+        {
+          "file": "sonic-logo.mp3",
+          "at": 4.1,
+          "vol": 0.8,
+          "len": 1.2
+        }
+      ],
+      "frame": "End card: logo, tagline, ask line."
+    }
+  ],
+  "plates": [
+    {
+      "id": "ots_hero_home",
+      "kind": "ai",
+      "cast": [
+        "hero",
+        "set_home"
+      ],
+      "frame": "Over-the-shoulder close-up behind the hero on the sofa at night; they hold a phone up. The phone screen faces the camera and is a flat, uniform pure chroma-key green (#00FF00) rectangle: no interface, no reflections, all four corners visible."
+    }
+  ],
+  "banned": {
+    "cheap": "affordable"
+  }
+}

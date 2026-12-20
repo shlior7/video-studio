@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+svg { position: absolute; left: 460px; top: 170px; }
+.needle { transform-origin: 500px 500px; }
+body.go .needle { animation: wobble 2.3s both; }
+@keyframes wobble { 0% { transform: rotate(0deg); } 20% { transform: rotate(-18deg); } 40% { transform: rotate(14deg); } 58% { transform: rotate(-8deg); } 70% { transform: rotate(4deg); } 82% { transform: rotate(62deg); } 90% { transform: rotate(56deg); } 100% { transform: rotate(58deg); } }
+.lab { font: 700 46px "Space Grotesk"; }
+.res { position: absolute; left: 0; right: 0; top: 800px; text-align: center; font-size: 110px; color: var(--mint); }
+body.go .res { animation: pop .35s 1.95s both; }
+</style>
+<body><div class="stage">
+<svg width="1000" height="620" viewBox="0 0 1000 620">
+  <path d="M100 500 A400 400 0 0 1 500 100" stroke="#f0506e" stroke-width="90" fill="none"/>
+  <path d="M500 100 A400 400 0 0 1 900 500" stroke="#22c08a" stroke-width="90" fill="none"/>
+  <text x="100" y="600" text-anchor="middle" class="lab" fill="#f0506e">NO</text>
+  <text x="900" y="600" text-anchor="middle" class="lab" fill="#22c08a">YES</text>
+  <g class="needle"><rect x="490" y="150" width="20" height="350" rx="10" fill="#14213d"/></g>
+  <circle cx="500" cy="500" r="42" fill="#14213d"/>
+</svg>
+<h1 class="res a">YES ✓</h1>
+</div></body>

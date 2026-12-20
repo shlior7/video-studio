@@ -1,0 +1,14 @@
+{
+  "name": "video-studio-local",
+  "owner": {
+    "name": "Lior Steinberg"
+  },
+  "plugins": [
+    {
+      "name": "video-studio",
+      "source": "./",
+      "description": "Make AI-produced videos end to end: films, ads, demos, explainers and music videos with word-timed subtitles."
+    }
+  ],
+  "description": "Local marketplace for the video-studio plugin: AI-made films, demos and music videos."
+}
